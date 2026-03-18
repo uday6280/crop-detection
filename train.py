@@ -24,23 +24,29 @@ After training completes, restart the Streamlit app:
 """
 
 import os
+
 import tensorflow as tf
-from config import MODEL_INPUT_SHAPE, SAVED_MODEL_PATH, CLASS_NAMES
+
+from config import CLASS_NAMES, MODEL_INPUT_SHAPE, SAVED_MODEL_PATH
 
 # ─── Configuration ────────────────────────────────────────────────────────────
-DATASET_DIR     = "dataset"          # <-- folder with disease sub-folders
-BATCH_SIZE      = 32
-IMG_SIZE        = MODEL_INPUT_SHAPE  # (224, 224)
-EPOCHS_FROZEN   = 5                  # Phase 1: head-only
-EPOCHS_FINETUNE = 10                 # Phase 2: fine-tune top layers
+DATASET_DIR = "dataset"  # <-- folder with disease sub-folders
+BATCH_SIZE = 32
+IMG_SIZE = MODEL_INPUT_SHAPE  # (224, 224)
+EPOCHS_FROZEN = 5  # Phase 1: head-only
+EPOCHS_FINETUNE = 10  # Phase 2: fine-tune top layers
 VALIDATION_SPLIT = 0.2
-NUM_CLASSES     = len(CLASS_NAMES)
+NUM_CLASSES = len(CLASS_NAMES)
 
 # ─── Sanity check ─────────────────────────────────────────────────────────────
 if not os.path.isdir(DATASET_DIR):
     print(f"\n❌  Dataset folder '{DATASET_DIR}' not found.")
-    print("    Download from: https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset")
-    print("    Unzip it so that 'dataset/' contains one sub-folder per disease class.\n")
+    print(
+        "    Download from: https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset"
+    )
+    print(
+        "    Unzip it so that 'dataset/' contains one sub-folder per disease class.\n"
+    )
     raise SystemExit(1)
 
 print(f"✅  Dataset folder found: {DATASET_DIR}")
@@ -69,23 +75,31 @@ ds_val = tf.keras.utils.image_dataset_from_directory(
 
 # Normalize to [0, 1]
 normalization_layer = tf.keras.layers.Rescaling(1.0 / 255)
-ds_train = ds_train.map(lambda x, y: (normalization_layer(x), y), num_parallel_calls=AUTOTUNE)
-ds_val   = ds_val.map(lambda x, y: (normalization_layer(x), y),   num_parallel_calls=AUTOTUNE)
+ds_train = ds_train.map(
+    lambda x, y: (normalization_layer(x), y), num_parallel_calls=AUTOTUNE
+)
+ds_val = ds_val.map(
+    lambda x, y: (normalization_layer(x), y), num_parallel_calls=AUTOTUNE
+)
 
 # Data Augmentation
-data_augmentation = tf.keras.Sequential([
-    tf.keras.layers.RandomFlip("horizontal_and_vertical"),
-    tf.keras.layers.RandomRotation(0.2),
-    tf.keras.layers.RandomZoom(0.2),
-    tf.keras.layers.RandomBrightness(0.1),
-    tf.keras.layers.RandomContrast(0.1),
-])
+data_augmentation = tf.keras.Sequential(
+    [
+        tf.keras.layers.RandomFlip("horizontal_and_vertical"),
+        tf.keras.layers.RandomRotation(0.2),
+        tf.keras.layers.RandomZoom(0.2),
+        tf.keras.layers.RandomBrightness(0.1),
+        tf.keras.layers.RandomContrast(0.1),
+    ]
+)
 
 ds_train = (
-    ds_train
-    .cache()
+    ds_train.cache()
     .shuffle(1000)
-    .map(lambda x, y: (data_augmentation(x, training=True), y), num_parallel_calls=AUTOTUNE)
+    .map(
+        lambda x, y: (data_augmentation(x, training=True), y),
+        num_parallel_calls=AUTOTUNE,
+    )
     .prefetch(AUTOTUNE)
 )
 ds_val = ds_val.cache().prefetch(AUTOTUNE)
@@ -99,12 +113,12 @@ base_model = tf.keras.applications.MobileNetV2(
 )
 base_model.trainable = False
 
-inputs  = tf.keras.Input(shape=(*IMG_SIZE, 3))
-x       = base_model(inputs, training=False)
-x       = tf.keras.layers.GlobalAveragePooling2D()(x)
-x       = tf.keras.layers.Dropout(0.3)(x)
+inputs = tf.keras.Input(shape=(*IMG_SIZE, 3))
+x = base_model(inputs, training=False)
+x = tf.keras.layers.GlobalAveragePooling2D()(x)
+x = tf.keras.layers.Dropout(0.3)(x)
 outputs = tf.keras.layers.Dense(NUM_CLASSES, activation="softmax")(x)
-model   = tf.keras.Model(inputs, outputs)
+model = tf.keras.Model(inputs, outputs)
 
 model.compile(
     optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
